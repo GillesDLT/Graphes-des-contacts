@@ -58,6 +58,15 @@ input.invalid { border-color: #d00; background: #fff3f3; }
 .rb-group:last-child { border-right: none; }
 .rb-items { display: flex; align-items: center; gap: 2px; flex: 1; }
 .rb-group-name { font-size: 11px; color: #6b7385; padding: 2px 0 1px; white-space: nowrap; }
+.rb-conditions { justify-content: flex-start; gap: 0; }
+.rb-conditions > .rb-items { flex: 0 0 46px; }
+.rb-conditions .rb-b { height: 46px; }
+.condition-lists { display: flex; gap: 3px; }
+.condition-lists button { height: 19px; padding: 1px 5px; border: 1px solid #d7dbe3; border-radius: 4px; background: #f5f7fb; color: #3b4556; font-size: 10px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.condition-lists button:hover { background: #eef3ff; border-color: #b9cbef; }
+.list-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.list-heading h3 { margin: 4px 0 10px; }
+#props.list-only .cycle-tips { display: none; }
 .rb-b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; height: 50px; padding: 4px 6px; border: 1px solid transparent; background: transparent; border-radius: 5px; color: #1f2430; font-size: 11.5px; line-height: 1.15; }
 .rb-b:hover { background: #eef3ff; border-color: #b9cbef; }
 .rb-b.active { background: #dbe7ff; border-color: #7ea3e6; color: #173f9b; }

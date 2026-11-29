@@ -1,6 +1,7 @@
 'use strict';
 /* ===== Outils ===== */
 function setTool(t) {
+  propsListMode = null;
   if (drag) { drag = null; marquee = null; stage.classList.remove('panning'); autosave(); }
   lastDown.t = 0;
   if (tool !== t) cycleDraft = null;
@@ -796,6 +797,8 @@ async function toolbarAction(a) {
     case 'pptx': exportPPTX(); break;
     case 'pdf': exportPDF(); break;
     case 'cyclo': closedLoopsDialog(); break;
+    case 'list-cfs': showPropsList('cfs'); break;
+    case 'list-cycles': showPropsList('cycles'); break;
     case 'refauto': autoCreateReferences(); break;
     case 'isogps': if (popupEl) closePopup(); else openIsoPopup(); break;
     case 'copyimg': copyImage(); break;

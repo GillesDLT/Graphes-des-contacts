@@ -9,11 +9,24 @@ const fColor = k => `<input type="color" data-k="${k}"><button data-eye="${k}" t
 const fCheck = (k, v, label) => `<label><input type="checkbox" data-k="${k}" data-bool ${v ? 'checked' : ''}> ${label}</label>`;
 const fSel = (k, v, opts) => `<select data-k="${k}">${opts.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
 
+let propsListMode = null;
+function showPropsList(mode) {
+  if (!['cfs', 'cycles'].includes(mode)) return;
+  if (tool === 'cycle' && cycleDraft) return toast('Terminez ou annulez le parcours avant d’ouvrir une liste.');
+  if (tool === 'cfg' && pick.length) return toast('Terminez ou annulez la CF avant d’ouvrir une liste.');
+  setTool('select');
+  propsListMode = mode;
+  renderProps();
+}
+function closePropsList() { propsListMode = null; renderProps(); }
+
 function renderProps() {
   const box = $('#props'); pruneSel();
   const ids = [...sel];
   let target = null, html = '';
-  if (tool === 'cycle') html = cyclesPanel();
+  if (propsListMode === 'cfs') html = cfListPanel(true);
+  else if (propsListMode === 'cycles') html = cyclesPanel(true);
+  else if (tool === 'cycle') html = cyclesPanel();
   else if (tool === 'cfg') html = cfListPanel();
   else if (!ids.length) html = emptyPanel();
   else if (ids.length > 1) html = multiPanel(ids);
@@ -23,6 +36,7 @@ function renderProps() {
     html = k === 'piece' ? piecePanel(target) : k === 'surface' ? surfPanel(target) : k === 'liaison' ? linkPanel(target) : k === 'group' ? groupPanel(target) : k === 'cycle' ? cyclesPanel() : k === 'note' ? notePanel(target) : k === 'isoRef' ? isoRefPanel(target) : k === 'isoSpec' ? isoSpecPanel(target) : cfgPanel(target);
   }
   box.innerHTML = html;
+  box.classList.toggle('list-only', !!propsListMode);
   if (target) $$('input[type=color][data-k]', box).forEach(i => i.value = rgbToHex(target[i.dataset.k]) || '#000000');
   wireProps(box, target);
   if (target && kindOf(target.id) === 'isoSpec') wireSpecEditor(box, target, null);
@@ -221,6 +235,7 @@ function applyField(target, inp) {
 }
 
 function wireProps(box, target) {
+  $$('[data-list-close]', box).forEach(b => b.onclick = closePropsList);
   $$('[data-cfa]', box).forEach(b => b.onclick = () => cfListAction(b.dataset.cfa, b.dataset.cfid));
   $$('[data-cf-display]', box).forEach(inp => inp.onchange = () => {
     const c = C(inp.dataset.cfDisplay);
