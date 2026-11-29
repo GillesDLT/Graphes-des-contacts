@@ -260,6 +260,10 @@ Le même outil affiche le nombre de cycles indépendants (nombre cyclomatique) :
 4. Terminer sur l’autre surface de **la même CF** — ou sur le **groupe de
    surfaces qui la contient** — puis valider.
 
+Un cycle peut ne compter que **deux nœuds** : les deux surfaces de la CF, reliées
+par une liaison (ou un trait direct) qui double la CF — le parcours revient par
+la CF. C’est le cycle minimal, par exemple un contact parallèle à la CF.
+
 Le cycle est permissif : lorsque deux surfaces successives sont reliées par une
 liaison, le cycle reprend le trait de cette liaison ; sinon il trace un **trait
 direct** et un message d’avertissement le signale, sans rien bloquer.
