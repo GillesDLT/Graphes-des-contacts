@@ -375,10 +375,10 @@ function cycleInternalSVG(cycles) {
   return steps.map(e => {
     const p = e.host || P(e.pieceId); if (!p) return '';
     const ha = internalNodePoint(e.a, p), hb = internalNodePoint(e.b, p); if (!ha || !hb) return '';
-    const trim = point => {
-      const dx = p.x - point.x, dy = p.y - point.y, len = Math.hypot(dx, dy) || 1;
-      return { x: point.x + dx / len * point.r, y: point.y + dy / len * point.r } };
-    let start = trim(ha), end = trim(hb);
+    /* Extrémités au centre des surfaces (et non sur leur périmètre) : le trait
+       plonge sous la bulle — le calque des cycles est sous celui des surfaces —
+       donc les surfaces restent entièrement lisibles. */
+    let start = { x: ha.x, y: ha.y }, end = { x: hb.x, y: hb.y };
     if (Math.hypot(end.x - start.x, end.y - start.y) < 2) return '';
     const dx = end.x - start.x, dy = end.y - start.y, len = Math.hypot(dx, dy);
     const nx = len > 1 ? -dy / len : 0, ny = len > 1 ? dx / len : 1;
@@ -399,7 +399,7 @@ function cycleFreeSVG(cycles) {
     const sa = SF(e.sa), sb = SF(e.sb); if (!sa || !sb) continue;
     const A = spos(sa), B = spos(sb), dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len;
-    const start = { x: A.x + ux * (sa.r + 2), y: A.y + uy * (sa.r + 2) }, end = { x: B.x - ux * (sb.r + 2), y: B.y - uy * (sb.r + 2) };
+    const start = { x: A.x, y: A.y }, end = { x: B.x, y: B.y };
     if ((end.x - start.x) * ux + (end.y - start.y) * uy <= 0) continue;
     entries.push({ c, i, e, start, end, nx: -uy, ny: ux, key: 'free:' + i, pair: [e.sa, e.sb].sort().join(':') });
   }

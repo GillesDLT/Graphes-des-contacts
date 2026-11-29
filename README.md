@@ -51,7 +51,6 @@ projets ou comptes rendus.
 - Construire des cycles passant par les contacts et références, avec une seule
   CF par cycle : parcours en **gras** pendant la création, couleur choisie dès
   le départ, étapes modifiables à tout moment (« Modifier le parcours… »).
-- Sous les outils **CF** et **Cycle** de l’onglet Créer, les boutons **Liste CF** et **Liste cycles** ouvrent les listes sans activer la création.
 - Afficher ou masquer les cycles, choisir leur couleur et gérer les CF en noir
   ou dans leur couleur. Plusieurs cycles sur un même lien sont tracés **côte à
   côte**.

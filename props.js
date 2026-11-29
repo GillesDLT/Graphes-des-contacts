@@ -9,24 +9,11 @@ const fColor = k => `<input type="color" data-k="${k}"><button data-eye="${k}" t
 const fCheck = (k, v, label) => `<label><input type="checkbox" data-k="${k}" data-bool ${v ? 'checked' : ''}> ${label}</label>`;
 const fSel = (k, v, opts) => `<select data-k="${k}">${opts.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
 
-let propsListMode = null;
-function showPropsList(mode) {
-  if (!['cfs', 'cycles'].includes(mode)) return;
-  if (tool === 'cycle' && cycleDraft) return toast('Terminez ou annulez le parcours avant d’ouvrir une liste.');
-  if (tool === 'cfg' && pick.length) return toast('Terminez ou annulez la CF avant d’ouvrir une liste.');
-  setTool('select');
-  propsListMode = mode;
-  renderProps();
-}
-function closePropsList() { propsListMode = null; renderProps(); }
-
 function renderProps() {
   const box = $('#props'); pruneSel();
   const ids = [...sel];
   let target = null, html = '';
-  if (propsListMode === 'cfs') html = cfListPanel(true);
-  else if (propsListMode === 'cycles') html = cyclesPanel(true);
-  else if (tool === 'cycle') html = cyclesPanel();
+  if (tool === 'cycle') html = cyclesPanel();
   else if (tool === 'cfg') html = cfListPanel();
   else if (!ids.length) html = emptyPanel();
   else if (ids.length > 1) html = multiPanel(ids);
@@ -36,7 +23,6 @@ function renderProps() {
     html = k === 'piece' ? piecePanel(target) : k === 'surface' ? surfPanel(target) : k === 'liaison' ? linkPanel(target) : k === 'group' ? groupPanel(target) : k === 'cycle' ? cyclesPanel() : k === 'note' ? notePanel(target) : k === 'isoRef' ? isoRefPanel(target) : k === 'isoSpec' ? isoSpecPanel(target) : cfgPanel(target);
   }
   box.innerHTML = html;
-  box.classList.toggle('list-only', !!propsListMode);
   if (target) $$('input[type=color][data-k]', box).forEach(i => i.value = rgbToHex(target[i.dataset.k]) || '#000000');
   wireProps(box, target);
   if (target && kindOf(target.id) === 'isoSpec') wireSpecEditor(box, target, null);
@@ -102,6 +88,9 @@ function piecePanel(p) {
 function surfPanel(s) {
   const p = P(s.pieceId), ls = S().liaisons.filter(l => l.a === s.id || l.b === s.id);
   const cfs = cfOfSurfaceList(s.id), cf = cfs[0];
+  /* Groupe fonctionnel qui contient la pièce : seul cas où une surface interne
+     peut disparaître en mode compact, donc seul cas où le réglage a un sens. */
+  const fg = S().groups.find(g => g.kind === 'fonc' && g.members.includes(s.pieceId));
   return `<h3>◦ Surface <b>${vecHTML(sname(s))}</b></h3>
     ${fRow('Pièce', `<button data-goto="${p.id}">${esc(p.name)} (${p.num})</button>`)}
     ${fRow('Type', fSel('type', s.type, doc.settings.surfaceTypes.map(t => [t.code, t.code + ' — ' + t.label])))}
@@ -111,6 +100,7 @@ function surfPanel(s) {
     ${fRow('Couleur', fColor('color'))}
     ${fRow('Contour', fColor('stroke'))}
     ${fRow('Placement', fCheck('auto', !(hostMap.has(s.pieceId) ? s.cpinned : s.pinned), hostMap.has(s.pieceId) ? 'Automatique sur le groupe réduit (suit les liaisons)' : 'Automatique (suit les liaisons)'))}
+    ${fg ? `<div class="btns" style="margin:0 0 6px"><button data-pa="alwaysvisible" class="${s.alwaysVisible ? '' : 'primary'}" title="${s.alwaysVisible ? 'Revenir au masquage automatique : la surface disparaît quand le groupe est réduit.' : 'La surface reste affichée sur l’ellipse du groupe, en mode compact comme en mode développé.'}">${s.alwaysVisible ? '↺ Masquer en groupe compact' : '👁 Rendre visible dans un groupe compact'}</button></div>` : ''}
     ${cfs.length ? `<h4>${cfs.length > 1 ? 'Surfaces de CF partagée' : 'Surface de ' + esc(cfDisplayName(cf))}</h4><div class="btns">${cfs.map(c => `<button data-goto="${c.id}">Modifier ${esc(cfDisplayName(c))}</button>`).join('')}</div><p class="muted">Supprimer cette surface supprime ses liaisons et ${cfs.length > 1 ? 'ses ' + cfs.length + ' CF' : 'sa CF'}, ainsi que les cycles associés ; les surfaces qui deviennent inutiles sont supprimées.</p>` : ''}
     <h4>Liaisons (${ls.length})</h4>
     <div>${ls.map(l => `<button data-goto="${l.id}" style="margin:2px">${esc(liaisonLabel(l))}</button>`).join('') || '<span class="muted">aucune</span>'}</div>
@@ -145,7 +135,7 @@ function groupPanel(g) {
   const memb = g.members.map(id => g.kind === 'ref' ? (SF(id) ? sname(SF(id)) : null) : (P(id) ? P(id).name : null)).filter(Boolean);
   return `<h3>▣ ${KIND_NAMES[g.kind]}</h3>
     ${g.kind === 'fonc' ? `<div class="btns" style="margin:0 0 8px"><button data-pa="collapse" class="primary" title="Double-clic sur le groupe ou bouton ${g.collapsed ? '+' : '−'} en haut du groupe">${g.collapsed ? '⊞ Développer le groupe' : '⊟ Réduire en une seule ellipse'}</button></div>` +
-      (g.collapsed ? '<div class="muted" style="margin-bottom:6px">Les pièces et les liaisons internes sont masquées ; seules les surfaces en contact avec l\'extérieur sont affichées. Sélectionnez l’ellipse pour afficher ses poignées bleues : droite = largeur, bas = hauteur, coin = les deux (Maj au glisser pour conserver les proportions).</div>' : '') : ''}
+      (g.collapsed ? '<div class="muted" style="margin-bottom:6px">Les pièces et les liaisons internes sont masquées ; seules les surfaces en contact avec l\'extérieur — et celles marquées « rendre visible dans un groupe compact » — sont affichées. Sélectionnez l’ellipse pour afficher ses poignées bleues : droite = largeur, bas = hauteur, coin = les deux (Maj au glisser pour conserver les proportions).</div>' : '') : ''}
     ${g.kind === 'rep' ? fRow('Répétitions', `<span class="spin"><button data-pa="cnt-1">−</button>${fNum('count', g.count, 2)}<button data-pa="cnt+1">＋</button></span>`) : ''}
     ${g.kind === 'rep' ? `<h4>CF incluses (${(g.cfIds || []).length})</h4><div class="muted">${(g.cfIds || []).map(C).filter(Boolean).map(c => esc(cfDisplayName(c))).join(', ') || 'Aucune'}</div><p class="muted">« Modifier les membres », puis cliquer sur une surface de CF pour inclure / retirer la CF entière.</p>` : ''}
     ${g.kind === 'fonc' ? `<h4>Titres de répétition inclus (${(g.repLabelIds || []).length})</h4><div class="muted">${(g.repLabelIds || []).map(G).filter(Boolean).map(g => esc(repText(g))).join(', ') || 'Aucun'}</div><p class="muted">« Modifier les membres », puis cliquer sur un titre visible pour l’inclure au contour. Ses pièces ne deviennent pas membres automatiquement.</p>` : ''}
@@ -235,7 +225,6 @@ function applyField(target, inp) {
 }
 
 function wireProps(box, target) {
-  $$('[data-list-close]', box).forEach(b => b.onclick = closePropsList);
   $$('[data-cfa]', box).forEach(b => b.onclick = () => cfListAction(b.dataset.cfa, b.dataset.cfid));
   $$('[data-cf-display]', box).forEach(inp => inp.onchange = () => {
     const c = C(inp.dataset.cfDisplay);
@@ -342,6 +331,7 @@ function propAction(a, t, btn) {
     case 'editlink': { const sa = SF(t.a), sb = SF(t.b); liaisonDialog(sa.pieceId, sb.pieceId, t.id); break; }
     case 'editmembers': startGroupTool(t.kind, t.members, t.id, t.cfIds || [], t.repLabelIds || []); break;
     case 'collapse': toggleCollapse(t); break;
+    case 'alwaysvisible': checkpoint(); t.alwaysVisible = !t.alwaysVisible; changed(); break;
     case 'labauto': checkpoint(); t.lab = null; changed(); break;
     case 'cnt-1': case 'cnt+1': checkpoint(); t.count = Math.max(2, t.count + (a === 'cnt+1' ? 1 : -1)); changed(); break;
     case 'front': { checkpoint(); const gs = S().groups; gs.splice(gs.indexOf(t), 1); gs.unshift(t); changed(); break; }

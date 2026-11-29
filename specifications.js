@@ -18,7 +18,7 @@ const ISO_STYLE = {
   fontFamily: "'osifont', 'Liberation Sans', Arial, sans-serif", // police technique ISO 3098 ; mettre "'Arial', sans-serif" pour la police classique
   scale: 1,              // échelle globale de tous les symboles
   letter: 14,            // h : hauteur de lettre (capitale), ≈ 3,5 mm
-  capRatio: 0.72,        // hauteur de capitale / taille de police (Arial ≈ 0,72)
+  capRatio: 0.74,        // hauteur de capitale / taille de police (osifont : 1515/2048 = 0,7397)
   frameHFactor: 2,       // hauteur du cadre = frameHFactor × h (ISO : 2h)
   frameWFactor: 2,       // largeur mini du cadre = frameWFactor × h (ISO : 2h, donc carré)
   framePadFactor: 0.5,   // marge horizontale autour du texte = framePadFactor × h
@@ -179,21 +179,11 @@ function isoFrameSize(ref) {
   const w = Math.max(ISO_STYLE.frameWFactor * m.letter, textW(String(ref.text || 'A'), m.font) + 2 * ISO_STYLE.framePadFactor * m.letter);
   return { w, h: ISO_STYLE.frameHFactor * m.letter };
 }
-/* Point du bord d'un rectangle (x, y, w, h) le long du segment centre ← from. */
-function rectEdgePoint(x, y, w, h, fx, fy) {
-  const cx = x + w / 2, cy = y + h / 2;
-  const dx = cx - fx, dy = cy - fy;
-  if (!dx && !dy) return { x: cx, y: y + h };
-  let t = 0;
-  if (dx) t = Math.max(t, Math.min((x - fx) / dx, (x + w - fx) / dx));
-  if (dy) t = Math.max(t, Math.min((y - fy) / dy, (y + h - fy) / dy));
-  t = Math.min(t, 1);
-  return { x: fx + dx * t, y: fy + dy * t };
-}
-/* Point de branchement du rappel sur le symbole : l'arête la plus proche
-   du coude. Pour le cadre carré, intersection du segment coude→centre avec
-   le cadre (l'arête suivie change donc avec le coude) ; pour le cercle
-   partiel, le point du cercle le plus proche du coude. */
+/* Point de branchement du rappel sur le symbole. Cadre carré : le dernier
+   segment arrive perpendiculairement à l'arête — vertical quand le coude est
+   au-dessous (ou au-dessus), horizontal quand il est sur le côté —, même règle
+   que les cadres de spécification. Cercle partiel : point du cercle le plus
+   proche du coude (branchement radial, déjà perpendiculaire à la tangente). */
 function isoLeaderAnchor(ref, type, from) {
   const m = isoFrameSize(ref), cx = ref.x + m.w / 2, cy = ref.y + m.h / 2;
   const fx = Number.isFinite(from?.x) ? from.x : cx;
@@ -202,7 +192,9 @@ function isoLeaderAnchor(ref, type, from) {
     const dx = cx - fx, dy = cy - fy, d = Math.hypot(dx, dy) || 1;
     return { x: cx - dx / d * m.r, y: cy - dy / d * m.r };
   }
-  return rectEdgePoint(ref.x, ref.y, m.w, m.h, fx, fy);
+  const x0 = ref.x, y0 = ref.y, x1 = ref.x + m.w, y1 = ref.y + m.h;
+  if (fy > y1 || fy < y0) return { x: clampN(fx, x0, x1), y: fy > y1 ? y1 : y0 };
+  return { x: fx < (x0 + x1) / 2 ? x0 : x1, y: clampN(fy, y0, y1) };
 }
 function isoDefaultElbow(ref) {
   const target = isoTargetCenter(ref), m = isoFrameSize(ref);
@@ -360,13 +352,29 @@ function specFrameLayout(spec) {
   const cells = (spec.cells || []).map(cell => {
     const base = specCellText({ ...cell, mods: [] });
     const mods = (cell.mods || []).filter(id => SPEC_MODIFIER_CHARS.has(id));
-    const baseW = base ? richTextWidth(base, m.fontPx) : 0;
-    const modW = m.letter * 1.15;
+    const baseW = base ? richTextWidth(base, m.fontPx, ISO_FONT) : 0;
+    const modW = m.letter * 1.35;   // cercle (Ø = h) + jeu de chaque côté
     const contentW = baseW + mods.length * modW;
     return { text: specCellText(cell), base, mods, baseW, modW, contentW, w: Math.max(minW, contentW + 2 * pad) };
   });
   if (!cells.length) cells.push({ text: '', w: minW });
   return { cells, w: cells.reduce((a, c) => a + c.w, 0), h: ISO_STYLE.frameHFactor * h, letter: h, fontPx: m.fontPx };
+}
+/* Un pictogramme ISO (⌀, ⌖, ⌭…) descend sous la ligne de base alors qu'un
+   texte chiffré s'arrête à la hauteur de capitale : rendus dans la même chaîne,
+   les deux ne peuvent pas être centrés ensemble. On découpe donc le contenu en
+   runs [pictogramme][texte] pour centrer chaque run sur sa propre boîte d'encre. */
+const SPEC_SYM_CHARS = new Set([...SPEC_SYMBOL_CHARS.values()]);
+function specCellRuns(base) {
+  const parts = []; let cur = '', isSym = null;
+  for (const c of String(base || '')) {
+    const sym = SPEC_SYM_CHARS.has(c);
+    if (isSym === null || sym === isSym) cur += c;
+    else { parts.push({ t: cur, sym: isSym }); cur = c; }
+    isSym = sym;
+  }
+  if (cur) parts.push({ t: cur, sym: !!isSym });
+  return parts;
 }
 function specFrameSVG(spec) {
   const lay = specFrameLayout(spec), m = { fontPx: lay.fontPx }, line = '#17191d';
@@ -376,12 +384,22 @@ function specFrameSVG(spec) {
     if (i) s += `<line x1="${r1(x)}" y1="${r1(spec.y)}" x2="${r1(x)}" y2="${r1(spec.y + lay.h)}" stroke="${line}" stroke-width="${ISO_STYLE.strokeFrame}"/>`;
     let cx = x + (cell.w - (cell.contentW || 0)) / 2;
     const cy = spec.y + lay.h / 2;
-    if (cell.base) s += richTextSVG(cell.base, cx, cy + lay.letter / 2, m.fontPx, '', line, false, { anchor: 'start', family: ISO_FONT });
+    if (cell.base) {
+      let bx = cx;
+      for (const run of specCellRuns(cell.base)) {
+        const w = richTextWidth(run.t, m.fontPx, ISO_FONT);
+        s += richTextSVG(run.t, bx, inkBaseline(run.t, m.fontPx, ISO_FONT, cy), m.fontPx, '', line, false, { anchor: 'start', family: ISO_FONT });
+        bx += w;
+      }
+    }
     cx += cell.baseW || 0;
+    /* Indicateur encerclé : le cercle est tracé par le cadre (diamètre = h,
+       même trait que le reste) et la lettre est rendue nue, centrée dessus.
+       Rendre directement Ⓜ/Ⓛ/… superposerait le cercle du glyphe au nôtre. */
     for (const mod of cell.mods || []) {
-      const mid = cx + cell.modW / 2, radius = lay.letter * 0.49 * 1.05;
+      const mid = cx + cell.modW / 2, radius = lay.letter * 0.5, mfs = lay.fontPx * 0.70;
       s += `<circle cx="${r1(mid)}" cy="${r1(cy)}" r="${r1(radius)}" fill="none" stroke="${line}" stroke-width="${ISO_STYLE.strokeFrame}"/>` +
-        `<text x="${r1(mid)}" y="${r1(cy + lay.letter * 0.30)}" text-anchor="middle" font-family="${ISO_FONT}" font-size="${r1(lay.fontPx * 0.62 * 1.05)}" fill="${line}">${esc(mod)}</text>`;
+        `<text x="${r1(mid)}" y="${r1(inkBaseline(mod, mfs, ISO_FONT, cy))}" text-anchor="middle" font-family="${ISO_FONT}" font-size="${r1(mfs)}" fill="${line}">${esc(mod)}</text>`;
       cx += cell.modW;
     }
     x += cell.w;
@@ -516,11 +534,11 @@ function specComplementaryCellSVG(spec, id, x) {
   const symbol = SPEC_COMPLEMENT_CHARS.get(data.sym) || SPEC_COMPLEMENT_CHARS.get('sym');
   const text = String(data.text || ''), pad = ISO_STYLE.framePadFactor * m.letter;
   const symW = Math.max(ISO_STYLE.frameWFactor * m.letter, textW(symbol, m.font) + 2 * pad);
-  const textWpx = text ? richTextWidth(text, m.fontPx) + 2 * pad : ISO_STYLE.frameWFactor * m.letter;
+  const textWpx = text ? richTextWidth(text, m.fontPx, ISO_FONT) + 2 * pad : ISO_STYLE.frameWFactor * m.letter;
   const w = symW + textWpx, y = spec.y, line = '#17191d';
   let out = `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" fill="#fff" stroke="${line}" stroke-width="${ISO_STYLE.strokeFrame}"/><line x1="${r1(x + symW)}" y1="${r1(y)}" x2="${r1(x + symW)}" y2="${r1(y + h)}" stroke="${line}" stroke-width="${ISO_STYLE.strokeFrame}"/>`;
-  out += `<text x="${r1(x + symW / 2)}" y="${r1(y + h / 2 + m.letter / 2)}" text-anchor="middle" ${isoTextAttrs(m, false)} fill="${line}">${esc(symbol)}</text>`;
-  if (text) out += richTextSVG(text, x + symW + textWpx / 2, y + h / 2 + m.letter / 2, m.fontPx, '', line, false, { family: ISO_FONT });
+  out += `<text x="${r1(x + symW / 2)}" y="${r1(inkBaseline(symbol, m.fontPx, ISO_FONT, y + h / 2))}" text-anchor="middle" ${isoTextAttrs(m, false)} fill="${line}">${esc(symbol)}</text>`;
+  if (text) out += richTextSVG(text, x + symW + textWpx / 2, inkBaseline(text, m.fontPx, ISO_FONT, y + h / 2), m.fontPx, '', line, false, { family: ISO_FONT });
   return { svg: out, w };
 }
 function specSupplementarySVG(spec) {

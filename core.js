@@ -257,6 +257,9 @@ const hostIdOf = pid => { const h = hostMap.get(pid); return h ? h.id : pid; };
 const isHiddenPiece = pid => hostMap.has(pid);
 function surfVisible(s) {
   if (!hostMap.has(s.pieceId)) return true;
+  /* Surface marquée « toujours visible » : elle reste dessinée sur l'ellipse du
+     groupe réduit, même sans liaison vers l'extérieur du groupe. */
+  if (s.alwaysVisible) return true;
   const hid = hostIdOf(s.pieceId);
   return connections().some(l => (l.a === s.id || l.b === s.id) && hostIdOf(SF(l.a === s.id ? l.b : l.a)?.pieceId) !== hid);
 }
@@ -269,7 +272,7 @@ function referenceConfigurationError(s = S(), groups = s.groups, surfaces = s.su
   groups.filter(g => g.kind === 'fonc' && g.collapsed).forEach(g => g.members.forEach(id => { if (!hosts.has(id)) hosts.set(id, g.id); }));
   if (!hosts.size) return '';
   const host = id => hosts.get(id) || id;
-  const projected = surfaces.filter(f => !hosts.has(f.pieceId) || links.some(l => {
+  const projected = surfaces.filter(f => f.alwaysVisible || !hosts.has(f.pieceId) || links.some(l => {
     const other = l.a === f.id ? l.b : l.b === f.id ? l.a : null;
     return other && byId.has(other) && host(byId.get(other).pieceId) !== host(f.pieceId);
   })).map(f => ({ id: f.id, pieceId: host(f.pieceId) }));

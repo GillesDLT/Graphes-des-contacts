@@ -41,20 +41,43 @@ function vecHTML(s) {
   }).join('');
 }
 const VECTOR_SUB_SCALE = 0.7, VECTOR_SUB_DROP = 0.25;
-function richSegmentMetrics(g, fs) {
-  const font = size => `${size}px "Segoe UI", Arial, sans-serif`;
+function richSegmentMetrics(g, fs, family) {
+  const font = size => `${size}px ${family || '"Segoe UI", Arial, sans-serif'}`;
   const base = textW(g.t, (g.v ? 'italic ' : '') + font(fs));
   const sub = g.sub ? textW(g.sub, font(fs * VECTOR_SUB_SCALE)) : 0;
   return { base, width: base + sub + (g.v ? fs * 0.18 : 0) };
 }
+/* Boîte d'encre réelle d'un texte (ascendante / descendante effectives de la
+   police employée). Indispensable pour centrer optiquement un symbole dont le
+   dessin déborde sous la ligne de base (⌀, ⌖, ⌭…) : la hauteur de capitale ne
+   suffit pas à le positionner au milieu du cadre. */
+let _inkCtx = null;
+function textInk(str, fs, family) {
+  if (!_inkCtx) _inkCtx = document.createElement('canvas').getContext('2d');
+  /* Mesure à 100 px puis remise à l'échelle : à la taille réelle (≈19 px) le
+     crénage de grille arrondit asc/desc au pixel et fausse le centrage de
+     plusieurs dixièmes d'unité d'un symbole à l'autre. */
+  const REF = 100;
+  _inkCtx.font = `${REF}px ${family || '"Segoe UI", Arial, sans-serif'}`;
+  const m = _inkCtx.measureText(str || 'H');
+  const k = fs / REF;
+  const asc = m.actualBoundingBoxAscent * k, desc = m.actualBoundingBoxDescent * k;
+  if (!Number.isFinite(asc) || !Number.isFinite(desc)) return { asc: fs * 0.72, desc: 0 };
+  return { asc, desc };
+}
+/* Ordonnée de la ligne de base qui centre la boîte d'encre sur `cy`. */
+function inkBaseline(str, fs, family, cy) {
+  const ink = textInk(str, fs, family);
+  return cy + (ink.asc - ink.desc) / 2;
+}
 /* SVG : texte centré en (x, y = ligne de base) ; les vecteurs sont en italique avec une flèche dessinée au-dessus */
-function richTextWidth(str, fs) {
-  return parseVec(str).reduce((width, g) => width + richSegmentMetrics(g, fs).width, 0);
+function richTextWidth(str, fs, family) {
+  return parseVec(str).reduce((width, g) => width + richSegmentMetrics(g, fs, family).width, 0);
 }
 /* opts : anchor ('middle' par défaut, ou 'start' = x est le bord gauche), family (police SVG). */
 function richTextSVG(str, x, y, fs, attrs = '', color = '#1f1f1f', halo = true, opts = {}) {
   const segs = parseVec(str), pad = fs * 0.09;
-  const metrics = segs.map(g => richSegmentMetrics(g, fs));
+  const metrics = segs.map(g => richSegmentMetrics(g, fs, opts.family));
   const total = metrics.reduce((width, m) => width + m.width, 0);
   let cx = opts.anchor === 'start' ? x : x - total / 2;
   const x0 = cx; let arrows = '';
