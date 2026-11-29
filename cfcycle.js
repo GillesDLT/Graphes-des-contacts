@@ -446,7 +446,9 @@ function cycleError(c, s = S()) {
   if (c.num != null) { const err = numberError(c.num, s.cycles, c.id); if (err) return err; }
   const cf = s.cfgs.find(f => f.id === c.cfId);
   if (!cf) return 'La CF du cycle a été supprimée.';
-  if (!Array.isArray(c.nodes) || c.nodes.length < 3 || !Array.isArray(c.edges) || c.edges.length !== c.nodes.length - 1) return 'Parcours incomplet.';
+  /* Deux nœuds suffisent : un cycle parallèle à la CF (aller par une liaison,
+     retour par la CF). */
+  if (!Array.isArray(c.nodes) || c.nodes.length < 2 || !Array.isArray(c.edges) || c.edges.length !== c.nodes.length - 1) return 'Parcours incomplet.';
   const first = c.nodes[0], last = c.nodes[c.nodes.length - 1];
   /* Une extrémité peut être la surface de CF elle-même, ou le groupe de
      surfaces qui la contient (le cycle se ferme alors sur le groupe). */
