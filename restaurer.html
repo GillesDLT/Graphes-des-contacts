@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphe des contacts — restaurer mes données</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 48px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f6f7f9; color: #1c2733; line-height: 1.5;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #33506e; font-weight: 600; }
+  .brand svg { width: 28px; height: 28px; }
+  h1 { font-size: 1.7rem; margin: 18px 0 6px; }
+  h2 { font-size: 1.15rem; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  .card {
+    background: #fff; border: 1px solid #d8dee6; border-radius: 10px;
+    padding: 16px 18px; margin: 14px 0;
+  }
+  .note { color: #52627a; font-size: .92rem; }
+  .ok { background: #eaf7ee; border-color: #b7e0c2; }
+  .err { background: #fdeeee; border-color: #eab6b6; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; justify-content: center;
+    font-size: 1.02rem; font-weight: 600; text-decoration: none; cursor: pointer;
+    border-radius: 10px; padding: 12px 18px; border: 1px solid transparent; margin: 6px 6px 6px 0;
+    font-family: inherit;
+  }
+  .btn-primary { background: #2b7de9; color: #fff; border-color: #2b7de9; }
+  .btn-primary:hover { background: #2269c4; }
+  .btn-ghost { background: #fff; color: #33506e; border-color: #b9c5d3; }
+  .btn-ghost:hover { background: #eef2f7; }
+  .filebtn { position: relative; overflow: hidden; }
+  .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  ul.projects { list-style: none; padding: 0; margin: 10px 0; }
+  ul.projects li {
+    padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; margin: 6px 0;
+    background: #fbfcfe; font-weight: 600; overflow-wrap: anywhere;
+  }
+  code { background: #eef1f5; border-radius: 5px; padding: 1px 5px; font-size: .92em; }
+  a { color: #2b7de9; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" stroke-dasharray="2.5 2.5" stroke-width="3.5"/></svg>
+    Graphe des contacts
+  </div>
+
+  <h1>Restaurer mes données</h1>
+  <p>Choisissez le fichier de sauvegarde téléchargé depuis l’ancienne adresse
+     (<code>graphe-sauvegarde-….json</code>). Tous vos projets seront réinstallés
+     dans ce navigateur, sur la nouvelle adresse.</p>
+
+  <div class="card">
+    <p class="row">
+      <label class="btn btn-primary filebtn">
+        Choisir le fichier de sauvegarde…
+        <input type="file" id="fileInput" accept=".json,application/json">
+      </label>
+    </p>
+    <p class="note">La restauration remplace les projets déjà présents dans ce
+       navigateur après une confirmation. Les fichiers <code>.json</code> d’un
+       projet isolé ne se restaurent pas ici&nbsp;: ouvrez-les avec
+       <b>Fichier&nbsp;→&nbsp;Ouvrir</b> dans l’application.</p>
+  </div>
+
+  <div class="card ok" id="done" hidden>
+    <h2 style="margin-top:0">✅ Données restaurées</h2>
+    <p id="doneSummary"></p>
+    <ul class="projects" id="doneList"></ul>
+    <p><a class="btn btn-primary" href="index.html">Ouvrir l’application →</a></p>
+  </div>
+
+  <div class="card err" id="error" hidden>
+    <h2 style="margin-top:0">Fichier non reconnu</h2>
+    <p id="errorMessage"></p>
+  </div>
+</main>
+
+<script>
+'use strict';
+
+function countExisting() {
+  let n = 0;
+  try {
+    const raw = JSON.parse(localStorage.getItem('graphe.projects.v1') || 'null');
+    if (Array.isArray(raw)) n = raw.filter(p => p && p.id).length;
+    if (!n && localStorage.getItem('grapheLiaisons.v1')) n = 1;
+  } catch (e) {}
+  return n;
+}
+
+/* Restaure une sauvegarde ; renvoie le nombre de clés écrites, ou null si annulé. */
+function restaurerDepuisObjet(bundle) {
+  if (!bundle || typeof bundle !== 'object' || bundle.type !== 'sauvegarde-navigateur') {
+    throw new Error('Ce fichier n’est pas une sauvegarde du Graphe des contacts (« Tout télécharger » depuis l’ancienne adresse).');
+  }
+  const keys = bundle.keys;
+  if (!keys || typeof keys !== 'object') throw new Error('La sauvegarde ne contient aucune donnée.');
+  const entries = Object.entries(keys).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && /^graphe/i.test(k));
+  if (!entries.length) throw new Error('La sauvegarde est vide.');
+
+  const existing = countExisting();
+  if (existing > 0) {
+    const ok = confirm('Ce navigateur contient déjà ' + existing + ' projet(s) sur la nouvelle adresse.\n\nOK pour les remplacer par la sauvegarde, Annuler pour garder les projets actuels.');
+    if (!ok) return null;
+  }
+  for (const [k, v] of entries) {
+    try { localStorage.setItem(k, v); } catch (e) { throw new Error('Écriture impossible dans le navigateur : ' + e.message); }
+  }
+  return entries.length;
+}
+
+function showNames(bundle) {
+  const ul = document.getElementById('doneList');
+  ul.innerHTML = '';
+  let names = [];
+  try {
+    const raw = JSON.parse(bundle.keys['graphe.projects.v1'] || 'null');
+    if (Array.isArray(raw)) names = raw.filter(p => p && p.id).map(p => p.name || 'Projet sans nom');
+  } catch (e) {}
+  if (bundle.keys['grapheLiaisons.v1']) names.push('Graphe (ancien format)');
+  for (const n of names) {
+    const li = document.createElement('li');
+    li.textContent = n;
+    ul.appendChild(li);
+  }
+  return names;
+}
+
+document.getElementById('fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const done = document.getElementById('done');
+  const error = document.getElementById('error');
+  done.hidden = true;
+  error.hidden = true;
+  try {
+    const bundle = JSON.parse(await f.text());
+    const n = restaurerDepuisObjet(bundle);
+    if (n === null) {
+      document.getElementById('errorMessage').textContent = 'Restauration annulée : les projets actuels du navigateur ont été conservés.';
+      error.hidden = false;
+      return;
+    }
+    const names = showNames(bundle);
+    document.getElementById('doneSummary').textContent =
+      n + ' élément(s) restauré(s)' + (names.length ? ', dont ' + names.length + ' projet(s)' : '') + ' :';
+    done.hidden = false;
+    done.scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    document.getElementById('errorMessage').textContent = err.message;
+    error.hidden = false;
+  }
+  e.target.value = '';
+});
+
+/* Exposé pour les tests et le dépannage. */
+window.__restaurerDepuisObjet = restaurerDepuisObjet;
+</script>
+</body>
+</html>

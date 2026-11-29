@@ -26,10 +26,22 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      # Deux rôles possibles, choisis d'après le nom du dépôt :
+      #  - le dépôt historique « Graphes-des-contacts » publie la page de
+      #    migration (ancienne adresse, redirection + sauvegarde des données) ;
+      #  - tout autre dépôt publie l'application elle-même (nouvelle adresse).
+      # Voir MIGRATION-DOMAINE.md.
       - name: Prepare static site
         run: |
+          repo="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
           mkdir _site
-          cp -- *.html *.css *.js .nojekyll _site/
+          if [ "$repo" = "gillesdlt/graphes-des-contacts" ]; then
+            cp -- migration/index.html _site/index.html
+            cp -- .nojekyll _site/
+          else
+            cp -- *.html *.css *.js .nojekyll _site/
+            cp -r fonts _site/
+          fi
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
