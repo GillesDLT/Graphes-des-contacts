@@ -67,6 +67,10 @@ function isoMetrics() {
   return { s, letter, fontPx, font: `${r1(fontPx)}px ${ISO_FONT}` };
 }
 function isoTargetCenter(ref) {
+  if (ref.targetKind === 'spec') {
+    const box = specFrameBox((S().isoSpecs || []).find(x => x.id === ref.targetId));
+    return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2 } : null;
+  }
   if (ref.targetKind === 'piece') { const p = P(ref.targetId); return p ? { x: p.x, y: p.y } : null; }
   if (ref.targetKind === 'surface') {
     const s = SF(ref.targetId); return s ? spos(s) : null;
@@ -77,6 +81,10 @@ function isoTargetCenter(ref) {
 }
 function isoTargetOwner(target) {
   if (!target) return null;
+  if (target.targetKind === 'spec') {
+    const sp = (S().isoSpecs || []).find(x => x.id === target.targetId);
+    return sp ? (sp.ownerPieceId || null) : null;
+  }
   if (target.targetKind === 'piece') return P(target.targetId) ? target.targetId : null;
   if (target.targetKind === 'surface') return SF(target.targetId)?.pieceId || null;
   if (target.targetKind === 'group') {
@@ -99,6 +107,20 @@ function isoComponentFromHit(hit) {
   if (['group', 'glabel'].includes(hit?.kind) && G(hit.id)?.kind === 'ref') return isoComponentFromId(hit.id);
   return null;
 }
+/* Cible d'une référence ISO : composants d'une pièce, ou cadre de spécification
+   (le rappel s'accroche alors au cadre, perpendiculairement à son arête). */
+function isoRefTargetFromHit(hit) {
+  if (hit?.kind === 'isoSpec' && (S().isoSpecs || []).some(x => x.id === hit.id)) return { targetKind: 'spec', targetId: hit.id };
+  return isoComponentFromHit(hit);
+}
+/* Boîte réellement dessinée d'une spécification : cadre + indications
+   complémentaires, ou texte souligné quand le cadre est masqué. */
+function specFrameBox(spec) {
+  if (!spec) return null;
+  if (specTextOnly(spec)) return specAnnotationBox(spec);
+  const lay = specFrameLayout(spec);
+  return { x: spec.x, y: spec.y, w: lay.w + specSupplementaryWidth(spec), h: lay.h };
+}
 function isoInsideLoops(point, loops) {
   for (const loop of loops || []) {
     let inside=false;
@@ -111,6 +133,12 @@ function isoInsideLoops(point, loops) {
   return false;
 }
 function isoTargetShape(ref) {
+  if (ref.targetKind === 'spec') {
+    const box = specFrameBox((S().isoSpecs || []).find(x => x.id === ref.targetId));
+    if (!box) return null;
+    return { center: { x: box.x + box.w / 2, y: box.y + box.h / 2 }, radius: 0, loops: [], rect: true,
+      bounds: { x0: box.x, y0: box.y, x1: box.x + box.w, y1: box.y + box.h } };
+  }
   if (ref.targetKind === 'piece') {
     const p = P(ref.targetId);
     return p ? { center: { x: p.x, y: p.y }, radius: 0, rx: p.rx, ry: p.ry, loops: [], bounds: { x0: p.x - p.rx, y0: p.y - p.ry, x1: p.x + p.rx, y1: p.y + p.ry } } : null;
@@ -151,6 +179,17 @@ function isoRayBoundary(origin, direction, loops) {
 }
 function isoTargetBoundary(ref, toward) {
   const shape = isoTargetShape(ref); if (!shape) return null;
+  /* Cadre de spécification : l'arête est choisie d'après la position du coude,
+     si bien que le segment d'arrivée est perpendiculaire au cadre — la base du
+     triangle se pose exactement sur l'arête. (Coude au-delà d'un coin : le
+     point est ramené sur l'arête, l'arrivée reste diagonale.) */
+  if (shape.rect) {
+    const { x0, y0, x1, y1 } = shape.bounds;
+    const ex = Number.isFinite(toward?.x) ? toward.x : shape.center.x;
+    const ey = Number.isFinite(toward?.y) ? toward.y : y1;
+    if (ey > y1 || ey < y0) return { x: clampN(ex, x0, x1), y: ey > y1 ? y1 : y0 };
+    return { x: ex < (x0 + x1) / 2 ? x0 : x1, y: clampN(ey, y0, y1) };
+  }
   const dx = toward.x - shape.center.x, dy = toward.y - shape.center.y;
   const len = Math.hypot(dx, dy) || 1, direction = { x: dx / len, y: dy / len };
   if (shape.rx > 0 && shape.ry > 0) {
@@ -235,6 +274,23 @@ function isoCornerMarkSVG(mode, x, y) {
   const circle = radius => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(radius)}" fill="none" stroke="#17191d" stroke-width="${ISO_STYLE.strokeFrame}"/>`;
   return mode === 'concentric' ? circle(r) + circle(r * 0.52) : circle(r);
 }
+/* Nombre de répétitions de la référence, affiché à côté du symbole comme
+   l'indication adjacente d'une spécification (« 2x »), sur le côté choisi. */
+const ISO_REP_SIDES = [['left', 'Gauche'], ['top', 'Haut'], ['right', 'Droite'], ['bottom', 'Bas']];
+function isoRepCount(ref) { const n = Math.floor(Number(ref?.rep)); return Number.isFinite(n) && n >= 2 ? n : 2; }
+function isoRepSVG(ref) {
+  if (!ref.repShow) return '';
+  const box = isoFrameSize(ref), label = isoRepCount(ref) + 'x';
+  const fs = 12, font = "'Arial', sans-serif", side = ISO_REP_SIDES.some(([id]) => id === ref.repSide) ? ref.repSide : 'left';
+  const cy = ref.y + box.h / 2;
+  /* Haut et bas : le texte démarre au bord gauche du symbole, pas centré dessus. */
+  let x = ref.x, y = cy, anchor = 'start';
+  if (side === 'top') y = ref.y - 4;
+  else if (side === 'bottom') y = ref.y + box.h + 4 + fs * 0.8;
+  else if (side === 'left') { x = ref.x - 5; y = cy + fs * 0.35; anchor = 'end'; }
+  else { x = ref.x + box.w + 5; y = cy + fs * 0.35; anchor = 'start'; }
+  return `<text x="${r1(x)}" y="${r1(y)}" text-anchor="${anchor}" font-family="${font}" font-size="${fs}" fill="#17191d">${esc(label)}</text>`;
+}
 function isoRefSVG(ref) {
   const type = isoType(ref), shape = isoTargetShape(ref);
   if (!shape) return '';
@@ -251,18 +307,21 @@ function isoRefSVG(ref) {
   if (tip === 'arrow') drawing += `<polygon points="${isoTipArrow(target.x, target.y, elbow.x, elbow.y, ISO_STYLE.tipArrowLenFactor * m.letter, ISO_STYLE.tipArrowWidthFactor * m.letter)}" fill="${line}"/>`;
   else drawing += `<polygon points="${isoTipTriangle(target.x, target.y, elbow.x, elbow.y, ISO_STYLE.tipTriangleFactor * m.letter)}" fill="${line}"/>`;
   drawing += type === 'partial' ? isoPartialSVG(ref) : isoFrameSVG(ref);
+  drawing += isoRepSVG(ref);
   const label = ISO_REFERENCE_TYPES.find(([id]) => id === type)?.[1] || 'Référence ISO';
   return `<g data-id="${ref.id}" data-kind="isoRef" style="cursor:move"><title>${esc(label)} — déplacer pour repositionner</title>${drawing}</g>`;
 }
 function createIsoReference(targetKind, targetId) {
   const target = { targetKind, targetId }, ownerPieceId = isoTargetOwner(target), center = isoTargetCenter(target);
-  if (!ownerPieceId || !center) return toast('Choisissez une surface ou un groupe de surfaces appartenant à une seule pièce.');
+  if (!center) return toast('Choisissez une surface, un groupe de surfaces ou un cadre de spécification.');
+  if (targetKind !== 'spec' && !ownerPieceId) return toast('Choisissez une surface ou un groupe de surfaces appartenant à une seule pièce.');
   checkpoint();
-  const ref = { id: uid(), ...target, ownerPieceId, x: center.x + 110, y: center.y - 70, elbowY: center.y, text: 'A', textBottom: '', type: 'element', tip: ISO_STYLE.tipStyle };
+  const ref = { id: uid(), ...target, ownerPieceId: ownerPieceId || null, x: center.x + 110, y: center.y - 70, elbowY: center.y, text: 'A', textBottom: '', type: 'element', tip: ISO_STYLE.tipStyle };
   ref.elbowX = isoDefaultElbow(ref).x;
   if (!S().isoRefs) S().isoRefs = [];
   S().isoRefs.push(ref);
-  setTool('select'); sel.clear(); sel.add(ref.id); changed(); toast('Indicateur ISO ajouté à la surface / au groupe de la pièce.');
+  setTool('select'); sel.clear(); sel.add(ref.id); changed();
+  toast(targetKind === 'spec' ? 'Indicateur ISO ajouté au cadre de spécification.' : 'Indicateur ISO ajouté à la surface / au groupe de la pièce.');
 }
 
 /* ============================================================
@@ -352,7 +411,7 @@ function specFrameLayout(spec) {
   const cells = (spec.cells || []).map(cell => {
     const base = specCellText({ ...cell, mods: [] });
     const mods = (cell.mods || []).filter(id => SPEC_MODIFIER_CHARS.has(id));
-    const baseW = base ? richTextWidth(base, m.fontPx, ISO_FONT) : 0;
+    const baseW = base ? specCellRuns(base).reduce((w, run) => w + richTextWidth(run.t, m.fontPx, specRunFamily(run)), 0) : 0;
     const modW = m.letter * 1.35;   // cercle (Ø = h) + jeu de chaque côté
     const contentW = baseW + mods.length * modW;
     return { text: specCellText(cell), base, mods, baseW, modW, contentW, w: Math.max(minW, contentW + 2 * pad) };
@@ -365,15 +424,23 @@ function specFrameLayout(spec) {
    les deux ne peuvent pas être centrés ensemble. On découpe donc le contenu en
    runs [pictogramme][texte] pour centrer chaque run sur sa propre boîte d'encre. */
 const SPEC_SYM_CHARS = new Set([...SPEC_SYMBOL_CHARS.values()]);
+/* Chevrons « < » et « > » : dans osifont ils sont tracés à ~60 % de la hauteur
+   des chiffres et paraissent minuscules à côté d'eux (0,05><). Ils sont donc
+   composés dans une police de texte classique, à la même taille, et centrés sur
+   leur boîte d'encre comme les autres runs. */
+const SPEC_CHEVRON_CHARS = new Set(['<', '>']);
+const SPEC_CHEVRON_FONT = "'Liberation Sans', Arial, sans-serif";
+function specRunFamily(run) { return run && run.chevron ? SPEC_CHEVRON_FONT : ISO_FONT; }
 function specCellRuns(base) {
-  const parts = []; let cur = '', isSym = null;
+  const parts = []; let cur = '', kind = null;
+  const classOf = c => SPEC_SYM_CHARS.has(c) ? 'sym' : SPEC_CHEVRON_CHARS.has(c) ? 'chevron' : 'text';
   for (const c of String(base || '')) {
-    const sym = SPEC_SYM_CHARS.has(c);
-    if (isSym === null || sym === isSym) cur += c;
-    else { parts.push({ t: cur, sym: isSym }); cur = c; }
-    isSym = sym;
+    const k = classOf(c);
+    if (kind === null || k === kind) cur += c;
+    else { parts.push({ t: cur, sym: kind === 'sym', chevron: kind === 'chevron' }); cur = c; }
+    kind = k;
   }
-  if (cur) parts.push({ t: cur, sym: !!isSym });
+  if (cur) parts.push({ t: cur, sym: kind === 'sym', chevron: kind === 'chevron' });
   return parts;
 }
 function specFrameSVG(spec) {
@@ -387,8 +454,9 @@ function specFrameSVG(spec) {
     if (cell.base) {
       let bx = cx;
       for (const run of specCellRuns(cell.base)) {
-        const w = richTextWidth(run.t, m.fontPx, ISO_FONT);
-        s += richTextSVG(run.t, bx, inkBaseline(run.t, m.fontPx, ISO_FONT, cy), m.fontPx, '', line, false, { anchor: 'start', family: ISO_FONT });
+        const family = specRunFamily(run);
+        const w = richTextWidth(run.t, m.fontPx, family);
+        s += richTextSVG(run.t, bx, inkBaseline(run.t, m.fontPx, family, cy), m.fontPx, '', line, false, { anchor: 'start', family });
         bx += w;
       }
     }

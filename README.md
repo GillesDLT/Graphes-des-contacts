@@ -183,6 +183,13 @@ La règle de suppression reste la même : supprimer une liaison (ou une CF) supp
 ses **deux surfaces** dès qu’elles ne sont plus reliées à rien — une surface libre
 comprise. Une surface encore utilisée par une autre liaison est conservée.
 
+L’option **Conserver les surfaces d’une liaison supprimée** (réglages, section
+*Suppression*) annule cette suppression automatique : la liaison ou la CF disparaît,
+et les surfaces qui perdent leur dernier lien restent sur le graphe, transformées en
+**surfaces libres** — aucun élément n’est perdu, elles se relient ensuite comme
+n’importe quelle surface existante. Une surface ou une pièce supprimée explicitement
+est toujours supprimée, avec ses liaisons.
+
 ### Organiser les pièces
 
 - **Répétition** : choisir les pièces répétées, puis valider. Une CF peut être
@@ -249,6 +256,15 @@ Le bouton **Cycles** affiche le nombre de cycles non indépendants passant par c
 
 Le même outil affiche le nombre de cycles indépendants (nombre cyclomatique) : **μ = nₗ − nₚ + 1**, avec *nₗ* le nombre de liaisons (liaisons de contact et CF) et *nₚ* le nombre de pièces. Pour un graphe déconnecté, le calcul ajoute le nombre *k* de composantes connexes : **μ = nₗ − nₚ + k**. Les groupes fonctionnels sont visuels et ne modifient pas le nombre de pièces comptées.
 
+### Voir les listes de CF et de cycles
+
+Sous **CF** et **Cycle**, deux petits boutons — **CF** et **Cycles**, dans les
+couleurs de leurs outils — ouvrent d'un simple clic la liste correspondante dans
+le panneau de droite (couleurs, affichage noir / couleur, propriétés,
+modification, suppression, extraction de cycles) **sans armer l'outil de
+création** : un clic sur le graphe ne crée alors ni CF ni cycle. Les deux listes
+se renvoient l'une à l'autre par un bouton (« Voir les cycles », « Voir les CF »).
+
 ### Construire un cycle
 
 1. Cliquer sur **Cycle**.
@@ -308,9 +324,12 @@ Le bouton **ISO GPS** ouvre une boîte flottante avec les outils et les bascules
 pour masquer / afficher leurs symboles (utile avant export).
 
 - **Réf. ISO** : cliquer sur une surface ou un groupe de surfaces pour y poser
-  un indicateur (élément de référence carré ou référence partielle). Les surfaces
-  / groupes visés doivent appartenir à une seule pièce ; l’indicateur suit cette
-  pièce quand elle est déplacée.
+  un indicateur (élément de référence carré ou référence partielle), ou sur un
+  **cadre de spécification** : le rappel s’accroche alors au cadre avec le
+  triangle posé à plat sur l’arête, le dernier segment arrivant
+  perpendiculairement au cadre. Un cadre libre, sans pièce, accepte aussi une
+  référence. L’option **Répétitions** affiche « 2x » à côté du symbole, sur le
+  côté choisi (gauche, haut, droite ou bas), et une seule fois.
 - **Spécification** : cliquer sur une ou plusieurs surfaces ou groupes de
   surfaces appartenant à la même pièce, puis **Entrée** crée le **cadre de
   tolérance**. Les composants d’une autre pièce sont refusés et la spécification

@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
   grid: true,
   lockPieces: false,
   lockSurfaces: false,
+  keepOrphanSurfaces: false,
   torseurLetters: { X: 'u', L: 'α', Y: 'v', M: 'β', Z: 'w', N: 'γ' },
   groupColors: { rep: '#e9edf6', fonc: '#fde7c4', ref: '#2b7de9' }
 };
@@ -194,6 +195,11 @@ function loadDoc(o) {
       /* Points de contrôle Bézier libres : indice {u, v} le long de la corde.
          Une valeur illisible est ignorée (retour à la courbure simple). */
       if (l.cps != null && !validCurveCps(l.cps)) delete l.cps;
+    });
+    /* Références ISO : nombre de répétitions et côté d'affichage (« 2x »). */
+    (s.isoRefs || []).forEach(ref => {
+      if (ref.rep != null && (!Number.isSafeInteger(ref.rep) || ref.rep < 2)) delete ref.rep;
+      if (ref.repSide != null && !['top', 'right', 'bottom', 'left'].includes(ref.repSide)) ref.repSide = 'left';
     });
     s.cycles.forEach((c, i) => {
       if (!c || !Number.isSafeInteger(c.num) || c.num < 1) throw new Error('Numéro de cycle invalide.');
@@ -581,7 +587,8 @@ function createGroup(kind, members, cfIds = [], repLabelIds = []) {
 /* ===== Suppression =====
    Une surface n'existe que par une liaison — sauf une surface libre (bulle isolée).
    Supprimer une surface supprime ses liaisons ; supprimer une liaison supprime ses deux
-   surfaces si elles ne sont plus reliées à rien, surface libre comprise. */
+   surfaces si elles ne sont plus reliées à rien, surface libre comprise — sauf si le
+   réglage « Conserver les surfaces » est actif : elles restent alors comme surfaces libres. */
 function deleteIds(ids) {
   const s = S(); const del = new Set(ids), detached = new Set();
   s.surfaces.forEach(x => { if (del.has(x.pieceId)) del.add(x.id); });
@@ -594,7 +601,14 @@ function deleteIds(ids) {
   const linked = new Set();
   connections(s).forEach(x => { if (!del.has(x.id) && !del.has(x.a) && !del.has(x.b)) { linked.add(x.a); linked.add(x.b); } });
   const dropped = new Set(del);
-  s.surfaces.forEach(x => { if (!dropped.has(x.id) && !linked.has(x.id) && (!x.free || detached.has(x.id))) dropped.add(x.id); });
+  const keepSurfaces = doc.settings.keepOrphanSurfaces === true;
+  s.surfaces.forEach(x => {
+    if (dropped.has(x.id) || linked.has(x.id)) return;
+    /* Option « Conserver les surfaces » : la liaison (ou la CF) supprimée ne fait disparaître
+       aucune surface ; celles qui perdent leur dernier lien deviennent des surfaces libres. */
+    if (keepSurfaces) { x.free = true; return; }
+    if (!x.free || detached.has(x.id)) dropped.add(x.id);
+  });
   s.pieces = s.pieces.filter(x => !dropped.has(x.id));
   s.surfaces = s.surfaces.filter(x => !dropped.has(x.id));
   s.liaisons = s.liaisons.filter(x => !del.has(x.id));
@@ -655,10 +669,13 @@ function cleanupOrphans(s = S()) {
       const owners = new Set(members.map(id => surfaceById.get(id).pieceId));
       return owners.size === 1 ? target : null;
     }
+    /* Référence ISO accrochée à un cadre de spécification. */
+    if (target.targetKind === 'spec') return (s.isoSpecs || []).some(sp => sp.id === target.targetId) ? target : null;
     return null;
   };
   const componentOwner = target => {
     if (target?.targetKind === 'surface') return surfaceById.get(target.targetId)?.pieceId || null;
+    if (target?.targetKind === 'spec') return (s.isoSpecs || []).find(sp => sp.id === target.targetId)?.ownerPieceId || null;
     if (target?.targetKind === 'group') {
       const group = s.groups.find(item => item.id === target.targetId && item.kind === 'ref');
       const members = group?.members || [];
@@ -671,12 +688,13 @@ function cleanupOrphans(s = S()) {
   s.isoRefs = (s.isoRefs || []).filter(ref => {
     const target = normalizeComponentTarget(ref);
     const owner = componentOwner(target);
-    if (!target || !owner) return false;
-    Object.assign(ref, target, { ownerPieceId: owner });
+    /* Un cadre de spécification libre n'a pas de pièce : la référence reste valable. */
+    if (!target || (!owner && target.targetKind !== 'spec')) return false;
+    Object.assign(ref, target, { ownerPieceId: owner || null });
     return true;
   });
   s.isoSpecs = (s.isoSpecs || []).filter(spec => {
-    let targets = (spec.targets || []).map(normalizeComponentTarget).filter(Boolean);
+    let targets = (spec.targets || []).map(normalizeComponentTarget).filter(target => target && target.targetKind !== 'spec');
     const owner = targets.length ? componentOwner(targets[0]) : null;
     targets = owner ? targets.filter(target => componentOwner(target) === owner) : [];
     const unique = new Map(targets.map(target => [target.targetKind + ':' + target.targetId, target]));

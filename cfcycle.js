@@ -232,12 +232,14 @@ function cfDialog(pidA, pidB, editId, pre = {}) {
     }
   });
 }
-function cfListPanel() {
+function cfListPanel(readOnly) {
   const cs = S().cfgs;
-  return `<h3>CF</h3><p class="muted">Cliquer sur deux pièces, deux surfaces ou deux groupes de référence (une extrémité par pièce) pour créer une CF : chaque extrémité est alors l'élément cliqué ou une nouvelle surface. Les modes noir / couleur ne changent pas sa couleur enregistrée.</p>
+  return `<h3>CF</h3>${readOnly
+    ? '<p class="muted">Liste des CF de la feuille. Le bouton « CF » du ruban (touche C) passe en mode création.</p>'
+    : '<p class="muted">Cliquer sur deux pièces, deux surfaces ou deux groupes de référence (une extrémité par pièce) pour créer une CF : chaque extrémité est alors l\'élément cliqué ou une nouvelle surface. Les modes noir / couleur ne changent pas sa couleur enregistrée.</p>'}
     ${pick.length === 1 && (SF(pick[0]) || P(pick[0]) || G(pick[0])) ? `<p>Première extrémité : <b>${esc(endName(pick[0]))}</b>. Choisir la deuxième sur une autre pièce.</p>` : ''}
     <h4>CF existantes (${cs.length})</h4>
-    <div class="btns"><button data-cfa="blackall" ${cs.length ? '' : 'disabled'}>Toutes en noir</button><button data-cfa="colorall" ${cs.length ? '' : 'disabled'}>Toutes en couleur</button></div>
+    <div class="btns"><button data-cfa="blackall" ${cs.length ? '' : 'disabled'}>Toutes en noir</button><button data-cfa="colorall" ${cs.length ? '' : 'disabled'}>Toutes en couleur</button>${readOnly ? `<button data-cfa="cyclelist">Voir les cycles (${S().cycles.length})</button>` : ''}</div>
     ${cs.map(c => `<div class="cycle-card" data-cf="${c.id}">
       <h4 style="color:${cfRenderColor(c)}">${esc(cfDisplayName(c))}</h4>
       <div class="row"><label>Affichage</label><select data-cf-display="${c.id}" aria-label="Affichage de ${esc(cfDisplayName(c))}"><option value="color" ${c.inColor !== false ? 'selected' : ''}>Couleur</option><option value="black" ${c.inColor === false ? 'selected' : ''}>Noir</option></select>
@@ -247,6 +249,7 @@ function cfListPanel() {
     </div>`).join('') || '<p class="muted">Aucune CF. Cliquer sur deux pièces pour en créer une.</p>'}`;
 }
 function cfListAction(action, id) {
+  if (action === 'cyclelist') { showConditionList('cycle'); return; }
   const c = C(id);
   if (action === 'blackall' || action === 'colorall') {
     checkpoint(); S().cfgs.forEach(c => c.inColor = action === 'colorall'); changed(); return;
@@ -687,12 +690,12 @@ function renameCycle(c) {
     checkpoint(); c.num = num; changed();
   } });
 }
-function cyclesPanel() {
+function cyclesPanel(readOnly) {
   const cs = S().cycles;
   const priority = cycleDisplayOrder().filter(c => c.visible !== false).reverse();
-  return `<h3 style="color:#c65e00">Cycles</h3>
+  return `<h3 style="color:#c65e00">Cycles</h3>${readOnly ? `<div class="btns"><button data-ca="cflist">Voir les CF (${S().cfgs.length})</button></div>` : ''}
     <p class="muted">Une CF par cycle : partir d’une de ses surfaces et finir sur l’autre (ou sur le groupe de surfaces qui la contient).</p>
-    <ul class="help-list cycle-tips"><li><b>Clic ou Ctrl+clic</b> : ajouter une surface ou une référence ; <b>cliquer sur une liaison</b> ajoute directement la surface concernée ; le parcours en cours est tracé <b>en gras</b>.</li><li><b>✕</b> sur une étape, <b>Ctrl+clic sur la dernière étape</b>, <b>Retour arrière</b> ou <b>Ctrl+Z</b> : la retirer ; <b>Échap</b> : annuler. Les étapes se réordonnent au <b>glisser-déposer</b> ou avec ↑ ↓, et s’insèrent n’importe où avec ＋.</li><li>Les contacts d’une référence vers la pièce suivante sont tous inclus, même si une seule surface est cliquée.</li><li>Le cycle a sa propre couleur (choisie dès le début) pour les pointillés, surfaces, références et courbes internes. La CF garde son affichage noir / couleur.</li><li><b>Glisser le fond</b> déplace la vue pendant la création.</li></ul>
+    ${readOnly ? '' : `    <ul class="help-list cycle-tips"><li><b>Clic ou Ctrl+clic</b> : ajouter une surface ou une référence ; <b>cliquer sur une liaison</b> ajoute directement la surface concernée ; le parcours en cours est tracé <b>en gras</b>.</li><li><b>✕</b> sur une étape, <b>Ctrl+clic sur la dernière étape</b>, <b>Retour arrière</b> ou <b>Ctrl+Z</b> : la retirer ; <b>Échap</b> : annuler. Les étapes se réordonnent au <b>glisser-déposer</b> ou avec ↑ ↓, et s’insèrent n’importe où avec ＋.</li><li>Les contacts d’une référence vers la pièce suivante sont tous inclus, même si une seule surface est cliquée.</li><li>Le cycle a sa propre couleur (choisie dès le début) pour les pointillés, surfaces, références et courbes internes. La CF garde son affichage noir / couleur.</li><li><b>Glisser le fond</b> déplace la vue pendant la création.</li></ul>`}
     ${S().groups.some(g => g.kind === 'fonc' && g.collapsed) ? '<button data-ca="expand">Développer les groupes pour voir toutes les surfaces</button>' : ''}
     ${cycleDraft ? `<h4>${cycleDraft.editId ? 'Modification du parcours' : 'Parcours'} — ${esc(cfDisplayName(C(cycleDraft.cfId)))}</h4>
       <div class="row"><label>Couleur</label><input type="color" data-cycle-draft-color value="${cycleDraft.color || DEFAULT_CYCLE_COLOR}" aria-label="Couleur du cycle en cours"></div>
@@ -722,6 +725,7 @@ function cyclesPanel() {
       <div class="btns"><button data-ca="show" data-cid="${c.id}">Afficher en couleur</button><button data-ca="edit" data-cid="${c.id}" title="Retirer, insérer ou remplacer des étapes du parcours">✎ Modifier le parcours…</button><button data-ca="rename" data-cid="${c.id}">Numéro…</button><button data-ca="extract" data-cid="${c.id}">Extraire en feuille</button><button data-ca="delete" data-cid="${c.id}" class="danger">Supprimer</button></div></div>`).join('') || '<p class="muted">Aucun cycle. Créez d’abord une CF et les contacts nécessaires.</p>'}`;
 }
 function cycleAction(action, id, btn) {
+  if (action === 'cflist') { showConditionList('cfg'); return; }
   const c = CY(id);
   const di = () => Number(btn?.dataset?.i);
   if (action === 'rmnode') return cycleDraftRemove(di());

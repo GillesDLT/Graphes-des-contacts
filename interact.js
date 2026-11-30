@@ -234,9 +234,9 @@ svg.addEventListener('pointerdown', e => {
     return;
   }
   if (tool === 'isoRef') {
-    const target = isoComponentFromHit(h);
-    if (!target) return toast('Cliquez sur une surface ou un groupe de surfaces de référence.');
-    if (!isoTargetOwner(target)) return toast('Le groupe doit contenir uniquement des surfaces d’une même pièce.');
+    const target = isoRefTargetFromHit(h);
+    if (!target) return toast('Cliquez sur une surface, un groupe de surfaces ou un cadre de spécification.');
+    if (target.targetKind !== 'spec' && !isoTargetOwner(target)) return toast('Le groupe doit contenir uniquement des surfaces d’une même pièce.');
     createIsoReference(target.targetKind, target.targetId);
     return;
   }
@@ -796,6 +796,8 @@ async function toolbarAction(a) {
     case 'pptx': exportPPTX(); break;
     case 'pdf': exportPDF(); break;
     case 'cyclo': closedLoopsDialog(); break;
+    case 'cflist': showConditionList('cfg'); break;
+    case 'cyclelist': showConditionList('cycle'); break;
     case 'refauto': autoCreateReferences(); break;
     case 'isogps': if (popupEl) closePopup(); else openIsoPopup(); break;
     case 'copyimg': copyImage(); break;

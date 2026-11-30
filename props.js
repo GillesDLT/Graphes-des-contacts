@@ -9,12 +9,25 @@ const fColor = k => `<input type="color" data-k="${k}"><button data-eye="${k}" t
 const fCheck = (k, v, label) => `<label><input type="checkbox" data-k="${k}" data-bool ${v ? 'checked' : ''}> ${label}</label>`;
 const fSel = (k, v, opts) => `<select data-k="${k}">${opts.map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
 
+/* Liste des conditions (CF / cycles) affichée dans le panneau de droite sans
+   armer l'outil de création : bouton « Liste » du ruban Créer. */
+let condList = null;   // null | 'cfg' | 'cycle'
+function showConditionList(kind = 'cfg') {
+  sel.clear();
+  if (tool !== 'select') setTool('select');
+  condList = kind;
+  changed();
+}
+/* Menu « Listes » du ruban Conditions */
 function renderProps() {
   const box = $('#props'); pruneSel();
   const ids = [...sel];
+  /* Une sélection reprend la main sur la liste des conditions. */
+  if (ids.length) condList = null;
   let target = null, html = '';
   if (tool === 'cycle') html = cyclesPanel();
   else if (tool === 'cfg') html = cfListPanel();
+  else if (condList) html = condList === 'cycle' ? cyclesPanel(true) : cfListPanel(true);
   else if (!ids.length) html = emptyPanel();
   else if (ids.length > 1) html = multiPanel(ids);
   else {
@@ -60,8 +73,10 @@ function isoRefPanel(r) {
         ${fRow('Italique bas', fCheck('italicBottom', !!r.italicBottom, 'Écrire en italique'))}`
       : fRow('Identifiant', fText('text', r.text || 'A', 'A'))}
     ${fRow('Extrémité du rappel', fSel('tip', tip, [['triangle', 'Triangle plein (équilatéral)'], ['arrow', 'Flèche']]))}
+    ${fRow('Répétitions', `<input type="number" data-k="rep" data-num min="2" step="1" value="${isoRepCount(r)}" style="width:64px"><label style="margin-left:8px"><input type="checkbox" data-k="repShow" data-bool ${r.repShow ? 'checked' : ''}> Afficher « ${isoRepCount(r)}x »</label>`)}
+    ${fRow('Côté du nombre', `<div class="corner-mark-buttons">${ISO_REP_SIDES.map(([id, label]) => `<button type="button" data-ref-rep-side="${id}" title="Afficher « ${isoRepCount(r)}x » à ${esc(label.toLowerCase())} du symbole" class="${(r.repSide || 'left') === id ? 'active' : ''}">${esc(label)}</button>`).join('')}</div>`)}
     ${fRow('Marqueur du coude', `<div class="corner-mark-buttons">${[['','Aucun'],['circle','○'],['concentric','◎']].map(([value,label]) => `<button type="button" data-ref-corner="${value}" title="${value === '' ? 'Aucun marqueur' : value === 'circle' ? 'Cercle autour du coude' : 'Deux cercles concentriques'}" class="${(r.cornerMark || '') === value ? 'active' : ''}">${label}</button>`).join('')}</div>`)}
-    <p class="muted">L’indicateur est attaché à la surface ou au groupe de surfaces choisi et suit sa pièce. Rappel à deux segments : glissez le coude bleu. Pour la référence partielle, chaque demi-cercle a son texte et son italique.</p>
+    <p class="muted">L’indicateur est attaché à la surface, au groupe de surfaces choisi ou à un cadre de spécification, et suit sa pièce. Rappel à deux segments : glissez le coude bleu. Pour la référence partielle, chaque demi-cercle a son texte et son italique.</p>
     <div class="btns"><button data-pa="del" class="danger">🗑 Supprimer</button></div>`;
 }
 function isoSpecPanel(sp) {
@@ -104,7 +119,7 @@ function surfPanel(s) {
     ${cfs.length ? `<h4>${cfs.length > 1 ? 'Surfaces de CF partagée' : 'Surface de ' + esc(cfDisplayName(cf))}</h4><div class="btns">${cfs.map(c => `<button data-goto="${c.id}">Modifier ${esc(cfDisplayName(c))}</button>`).join('')}</div><p class="muted">Supprimer cette surface supprime ses liaisons et ${cfs.length > 1 ? 'ses ' + cfs.length + ' CF' : 'sa CF'}, ainsi que les cycles associés ; les surfaces qui deviennent inutiles sont supprimées.</p>` : ''}
     <h4>Liaisons (${ls.length})</h4>
     <div>${ls.map(l => `<button data-goto="${l.id}" style="margin:2px">${esc(liaisonLabel(l))}</button>`).join('') || '<span class="muted">aucune</span>'}</div>
-    ${s.free ? '<p class="muted">Surface libre : bulle isolée, conservée même sans liaison ni CF. Choisissez-la comme « surface existante » dans une liaison ou une CF pour la relier ; supprimer cette liaison supprime alors les deux surfaces si elles ne sont plus reliées à rien.</p>' : ''}
+    ${s.free ? '<p class="muted">Surface libre : bulle isolée, conservée même sans liaison ni CF. Choisissez-la comme « surface existante » dans une liaison ou une CF pour la relier ; supprimer cette liaison supprime alors les deux surfaces si elles ne sont plus reliées à rien, sauf avec l’option « Conserver les surfaces d’une liaison supprimée » des réglages.</p>' : ''}
     <div class="btns">${s.name ? '<button data-pa="nameauto" title="Effacer le nom libre et revenir au nom automatique">↺ Nom automatique</button>' : ''}<button data-pa="del" class="danger" title="Supprime aussi les liens et les cycles qui dépendent de cette surface">🗑 Supprimer ${cfs.length ? (cfs.length > 1 ? `(avec ses ${cfs.length} CF)` : '(avec sa CF)') : s.free && !ls.length ? 'la surface libre' : '(avec ses liaisons)'}</button></div>`;
 }
 function linkPanel(l) {
@@ -196,6 +211,7 @@ function applyField(target, inp) {
     else if (v !== 'partial' && target.text === '⌀') target.text = 'A';
     const elbow = isoDefaultElbow(target); target.elbowX = elbow.x; target.elbowY = elbow.y; return true;
   }
+  if (kd === 'isoRef' && k === 'rep') v = Math.max(2, Math.round(v));
   if ((kd === 'liaison' || kd === 'cfg') && k === 'curved') { target.curved = v; target.bend = v ? (target.bend || 80) : 0; return true; }
   if (kd === 'cfg' && k === 'name') {
     v = v.trim();
@@ -278,7 +294,7 @@ function wireProps(box, target) {
   let cp = false;
   $$('[data-k]', box).forEach(inp => {
     inp.addEventListener('focus', () => cp = false);
-    inp.addEventListener('change', () => { cp = false; if (target && ['type', 'auto', 'count', 'curved', 'inColor', 'point'].includes(inp.dataset.k)) renderProps(); });
+    inp.addEventListener('change', () => { cp = false; if (target && ['type', 'auto', 'count', 'curved', 'inColor', 'point', 'rep', 'repShow'].includes(inp.dataset.k)) renderProps(); });
     inp.addEventListener('input', () => {
       if (!target) return;
       if (!cp) { checkpoint(); cp = true; }
@@ -310,6 +326,11 @@ function wireProps(box, target) {
   $$('[data-ref-corner]', box).forEach(b => b.onclick = () => {
     if (!target || kindOf(target.id) !== 'isoRef') return;
     checkpoint(); target.cornerMark = b.dataset.refCorner; changed();
+  });
+  /* Côté du « 2x » : choisir un côté l'affiche (une seule fois, sur ce côté). */
+  $$('[data-ref-rep-side]', box).forEach(b => b.onclick = () => {
+    if (!target || kindOf(target.id) !== 'isoRef') return;
+    checkpoint(); target.repSide = b.dataset.refRepSide; target.repShow = true; changed();
   });
   $$('[data-pa]', box).forEach(b => b.onclick = () => propAction(b.dataset.pa, target, b));
 }
